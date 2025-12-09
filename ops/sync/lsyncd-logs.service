@@ -1,0 +1,14 @@
+[Unit]
+Description=Real-time log sync from 16.176.140.21 to 43.128.81.191
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/lsyncd /etc/lsyncd/lsyncd.conf.lua
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+

@@ -64,6 +64,15 @@ app.get('/api/log', async (req, res) => {
     const fileId = String(req.query.file || '').trim() || LOG_FILES[0].id;
     const fileInfo = LOG_FILES.find(f => f.id === fileId) || LOG_FILES[0];
     if (fileInfo.remote && fileInfo.remote.host) {
+      const mirrorDir = String(process.env.SYNC_MIRROR_DIR || '').trim();
+      if (mirrorDir) {
+        try {
+          const mirrorPath = path.join(mirrorDir, path.basename(fileInfo.path));
+          await fsp.access(mirrorPath, fs.constants.R_OK);
+          const data = await getLogData(mirrorPath, fileInfo);
+          return res.json({ content: data.content, hash: data.hash, file: { ...fileInfo, path: mirrorPath } });
+        } catch (_) {}
+      }
       try {
         const user = String(process.env.REMOTE_LOG_USER || 'root');
         const data = await getRemoteLogData(fileInfo, user);
