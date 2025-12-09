@@ -8,6 +8,7 @@ const https = require('https');
 const http = require('http');
 const net = require('net');
 const dns = require('dns');
+const { execFile } = require('child_process');
 const dnsp = dns.promises;
 
 const app = express();
@@ -28,7 +29,8 @@ const LOG_FILES = [
   { id: '43.128.81.191_19560', label: '43.128.81.191:19560', path: '/www/wwwlogs/43.128.81.191_19560.log' },
   { id: '43.128.81.191_19600', label: '43.128.81.191:19600', path: '/www/wwwlogs/43.128.81.191_19600.log' },
   { id: '43.128.81.191_19590', label: '43.128.81.191:19590', path: '/www/wwwlogs/43.128.81.191_19590.log' },
-  { id: '43.128.81.191_19570', label: '43.128.81.191:19570', path: '/www/wwwlogs/43.128.81.191_19570.log' }
+  { id: '43.128.81.191_19570', label: '43.128.81.191:19570', path: '/www/wwwlogs/43.128.81.191_19570.log' },
+  { id: '16.176.140.21_16', label: '16.176.140.21:16', path: '/www/wwwlogs/16.176.140.21_16.log', remote: { host: '16.176.140.21' } }
 ];
 
 app.use(cors());
@@ -43,6 +45,15 @@ app.get('/api/log', async (req, res) => {
   try {
     const fileId = String(req.query.file || '').trim() || LOG_FILES[0].id;
     const fileInfo = LOG_FILES.find(f => f.id === fileId) || LOG_FILES[0];
+    if (fileInfo.remote && fileInfo.remote.host) {
+      try {
+        const user = String(process.env.REMOTE_LOG_USER || 'root');
+        const data = await getRemoteLogData(fileInfo, user);
+        return res.json({ content: data.content, hash: data.hash, file: { ...fileInfo, path: fileInfo.path } });
+      } catch (err) {
+        return res.status(502).json({ error: `远程读取失败: ${err.message}` });
+      }
+    }
     let readPath = fileInfo.path;
     try {
       await fsp.access(readPath, fs.constants.R_OK);
@@ -461,4 +472,21 @@ async function getLogData(readPath, fileInfo){
   })();
   LOG_PENDING.set(readPath, p);
   return await p;
+}
+
+async function readRemoteFileSSH(host, filePath, user){
+  return new Promise((resolve, reject)=>{
+    const args = ['-o','BatchMode=yes','-o','ConnectTimeout=6', `${user}@${host}`, 'cat', filePath];
+    execFile('ssh', args, { maxBuffer: 50 * 1024 * 1024 }, (err, stdout)=>{
+      if (err) return reject(err);
+      resolve(stdout.toString('utf8'));
+    });
+  });
+}
+
+async function getRemoteLogData(fileInfo, user){
+  const content = await readRemoteFileSSH(fileInfo.remote.host, fileInfo.path, user);
+  const hash = crypto.createHash('md5').update(content).digest('hex');
+  const obj = { content, hash, mtimeMs: Date.now(), size: Buffer.byteLength(content||'', 'utf8') };
+  return obj;
 }

@@ -375,7 +375,7 @@
   function parseLogContent(content, onProgress) {
     const lines = content.trim().split('\n');
     const rawEntries = [];
-    const logRegex = /^(\S+) \S+ \S+ \[([^\]]+)\] "GET \/ HTTP\/\d+\.\d+" 301 \d+ "([^"]*)" "([^"]*)"/i;
+    const logRegex = /^(\S+) \S+ \S+ \[([^\]]+)\] "GET \/ HTTP\/\d+\.\d+" (30[12]) \d+ "([^"]*)" "([^"]*)"/i;
     const total = lines.length || 1;
     let processed = 0;
     const step = Math.max(1, Math.floor(total/50));
@@ -383,7 +383,7 @@
       try {
         const match = line.match(logRegex);
         if (match) {
-          const [, ip, utcTimeStr, referer, userAgent] = match;
+          const [, ip, utcTimeStr, statusCode, referer, userAgent] = match;
           const dateObj = parseUtcToBeijing(utcTimeStr);
           const isRealBrowser = isRealUserAgent(userAgent);
           const isRefererValid = isRefererReasonable(referer);
@@ -397,6 +397,7 @@
             userAgent: userAgent || '-',
             isRealBrowser,
             isRefererValid,
+            status: statusCode,
             path: '/'
           });
         }
