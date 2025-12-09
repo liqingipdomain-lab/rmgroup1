@@ -1,0 +1,21 @@
+{
+  "name": "traffic-monitor-app",
+  "version": "1.0.0",
+  "description": "Traffic monitoring application with React frontend and Express backend",
+  "main": "log-proxy.js",
+  "scripts": {
+    "start": "node log-proxy.js",
+    "build": "cd client && npm install && npm run build",
+    "dev": "concurrently \"node log-proxy.js\" \"cd client && npm run dev\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

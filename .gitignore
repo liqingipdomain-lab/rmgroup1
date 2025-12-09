@@ -1,0 +1,13 @@
+node_modules/
+client/node_modules/
+client/dist/
+dist/
+.cache/
+*.log
+*.tmp
+tmp/
+.env
+.env.local
+isp-cache.json
+Thumbs.db
+.DS_Store

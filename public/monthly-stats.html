@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RM GROUP 月度日志统计</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <script>
+    tailwind.config = { theme: { extend: { colors: { primary: '#2563EB', accent: '#F59E0B', success: '#10B981', danger: '#EF4444' } } } }
+  </script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="container mx-auto px-4 py-6 max-w-6xl">
+    <header class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center">
+      <div>
+        <h1 class="text-2xl font-bold flex items-center text-gray-800">
+          <i class="fa fa-calendar text-accent mr-3"></i>
+          月度日志统计
+        </h1>
+        <p class="text-gray-500 mt-1">RM GROUP</p>
+      </div>
+      <div class="mt-4 md:mt-0 flex items-center space-x-4">
+        <div class="flex items-center space-x-2">
+          <button id="prev-month" class="px-3 py-1 border border-gray-300 rounded text-sm">上一月</button>
+          <div id="month-title" class="text-lg font-semibold"></div>
+          <button id="next-month" class="px-3 py-1 border border-gray-300 rounded text-sm">下一月</button>
+        </div>
+        <button id="refresh" class="bg-primary text-white px-3 py-1 rounded text-sm flex items-center hover:bg-primary/90 transition-colors">
+          <i class="fa fa-refresh mr-1"></i> 刷新
+        </button>
+        <a href="/stats.html" class="bg-success text-white px-3 py-1 rounded text-sm flex items-center hover:bg-success/90 transition-colors">
+          <i class="fa fa-list mr-1"></i> 日访问统计
+        </a>
+      </div>
+    </header>
+
+    <div id="loading-modal" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-50">
+      <div class="bg-white rounded-lg shadow-lg p-6 w-80 text-center">
+        <i class="fa fa-circle-o-notch fa-spin text-primary text-2xl mb-2"></i>
+        <p class="text-gray-700">加载中… 正在统计该月所有日志</p>
+        <div class="mt-3">
+          <div class="w-full bg-gray-200 rounded h-2 overflow-hidden">
+            <div id="stats-progress-bar" class="h-2 bg-primary" style="width:0%"></div>
+          </div>
+          <p id="stats-progress-text" class="text-xs text-gray-600 mt-1">0 / 0</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">总日志数量</p>
+        <p id="ip-count" class="text-2xl font-bold text-accent">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">总访问(当月)</p>
+        <p id="total-visits" class="text-2xl font-bold text-primary">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">真实用户(当月)</p>
+        <p id="real-users" class="text-2xl font-bold text-success">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">机器人/可疑/扫描无效(当月)</p>
+        <p id="non-real" class="text-2xl font-bold text-danger">0</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">日志</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">当月访问</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">真实用户</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">机器人/可疑/扫描无效</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">最后记录时间</th>
+            </tr>
+          </thead>
+          <tbody id="table" class="bg-white divide-y divide-gray-200"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const state = { logs: [], calYear: 0, calMonth: 0 };
+  const STATS_CACHE = new Map();
+  const dom = { prev: document.getElementById('prev-month'), next: document.getElementById('next-month'), title: document.getElementById('month-title'), refresh: document.getElementById('refresh'), loading: document.getElementById('loading-modal'), bar: document.getElementById('stats-progress-bar'), text: document.getElementById('stats-progress-text'), ipCount: document.getElementById('ip-count'), total: document.getElementById('total-visits'), real: document.getElementById('real-users'), nonReal: document.getElementById('non-real'), table: document.getElementById('table') };
+  const REAL_BROWSER_KEYWORDS = ['Chrome','Safari','Firefox','Edge','Opera','Brave','Mobile Safari','Android Browser','Chrome for Android','Firefox for Android','Edge Mobile','Samsung Browser'];
+  const BOT_KEYWORDS = ['bot','crawler','spider','scraper','curl','wget','python','java','node','axios','request','httpclient','okhttp','go-http-client','php','ruby','perl','headlesschrome','phantomjs','puppeteer','playwright','selenium','lighthouse','pagespeed','uptimerobot','statuscake','monitor','postman','insomnia','bingbot','googlebot','yandexbot','baiduspider','sogou spider','360spider','youdaobot','toutiabot','facebookexternalhit'];
+  const VALID_REFERER_KEYWORDS = ['http','https','www.','.com','.cn','.net','.org','baidu.com','google.com','sogou.com','so.com','bing.com','weixin.qq.com','qq.com','weibo.com','zhihu.com'];
+  const HIGH_FREQ_THRESHOLD = 50;
+  const PER_MINUTE_THRESHOLD = 3;
+  function pad(n){return String(n).padStart(2,'0')}
+  function daysInMonth(y,m){return new Date(y,m,0).getDate()}
+  function parseUtcToBeijing(s){try{const parts=s.split(' ');const dt=parts[0];const tz=parts[1]||'+0000';const a=dt.split('/');const day=a[0];const monStr=a[1];const year=a[2].split(':')[0];const h=a[2].split(':')[1];const mi=a[2].split(':')[2];const se=a[2].split(':')[3];const mm={'Jan':'01','Feb':'02','Mar':'03','Apr':'04','May':'05','Jun':'06','Jul':'07','Aug':'08','Sep':'09','Oct':'10','Nov':'11','Dec':'12'}[monStr];if(!mm)throw new Error('m');const sign=tz[0]==='-'?-1:1;const th=parseInt(tz.slice(1,3),10)||0;const tm=parseInt(tz.slice(3,5),10)||0;const off=sign*(th*60+tm)*60*1000;const base=Date.parse(`${year}-${mm}-${day}T${h}:${mi}:${se}Z`);const utc=base-off;const d=new Date(utc);const y=d.getFullYear();const m=String(d.getMonth()+1).padStart(2,'0');const da=String(d.getDate()).padStart(2,'0');const hh=String(d.getHours()).padStart(2,'0');const mm2=String(d.getMinutes()).padStart(2,'0');const ss=String(d.getSeconds()).padStart(2,'0');return{date:`${y}-${m}-${da}`,time:`${hh}:${mm2}:${ss}`}}catch(e){return{date:'--',time:'--'}}}
+  function isRealUserAgent(ua){if(!ua)return false;const l=ua.toLowerCase();for(const k of BOT_KEYWORDS){if(l.includes(k.toLowerCase()))return false;}for(const k of REAL_BROWSER_KEYWORDS){if(ua.includes(k))return true;}return false}
+  function isRefererReasonable(ref){if(!ref||ref==='-')return false;for(const k of VALID_REFERER_KEYWORDS){if(ref.includes(k))return true;}return false}
+  function isSuspiciousUA(ua){if(!ua)return false;return ua.includes('Google-PageRenderer Google (+https://developers.google.com/+/web/snippet/)')}
+  function fetchWithTimeout(url, ms){const ctrl=new AbortController();const t=setTimeout(()=>{try{ctrl.abort()}catch(_){}} ,ms);return fetch(url,{method:'GET',mode:'cors',cache:'no-cache',signal:ctrl.signal}).finally(()=>clearTimeout(t))}
+  function parseLogContent(content){const lines=content.trim().split('\n');const raw=[];const re=/^(\S+) \S+ \S+ \[([^\]]+)\] "GET \/ HTTP\/\d+\.\d+" 301 \d+ "([^"]*)" "([^"]*)"/i;lines.forEach(line=>{const m=line.match(re);if(m){const[,ip,t,ref,ua]=m;const d=parseUtcToBeijing(t);const rb=isRealUserAgent(ua);const rv=isRefererReasonable(ref);raw.push({ip,date:d.date,time:d.time,datetime:`${d.date} ${d.time}`,isoDate:d.date,referer:ref||'-',userAgent:ua||'-',isRealBrowser:rb,isRefererValid:rv,isSuspiciousUA:isSuspiciousUA(ua),path:'/'})}});const dedup=Array.from(new Map(raw.map(x=>[`${x.ip}-${x.datetime.slice(0,16)}`,x])).values());const entries=dedup.reverse();const ipCount={};const minuteCount={};entries.forEach(e=>{ipCount[e.ip]=(ipCount[e.ip]||0)+1;const k=`${e.ip}-${e.datetime.slice(0,16)}`;minuteCount[k]=(minuteCount[k]||0)+1});const highfreqIps=new Set(Object.entries(ipCount).filter(([,c])=>c>HIGH_FREQ_THRESHOLD).map(([ip])=>ip));const scanMinuteKeys=new Set(Object.entries(minuteCount).filter(([,c])=>c>PER_MINUTE_THRESHOLD).map(([k])=>k));return entries.map(e=>{const k=`${e.ip}-${e.datetime.slice(0,16)}`;const isScan=highfreqIps.has(e.ip)||scanMinuteKeys.has(k);const base=e.isRealBrowser&&!isScan;const uaMobile=(e.userAgent||'').includes('Mobile');const isRealUser=!e.isSuspiciousUA&&base&&(e.isRefererValid||uaMobile);return{...e,isScan,isRealUser,isBot:!isRealUser}})}
+  function updateProgress(cur,total){const pct=total>0?Math.round(cur*100/total):0;dom.bar.style.width=pct+'%';dom.text.textContent=`${cur} / ${total} (${pct}%)`}
+  async function runWithConcurrency(items, handler, limit, onProgress, onBatch){const total=items.length;let idx=0,done=0;const results=[];while(idx<items.length){const batch=items.slice(idx,idx+limit).map(async(it)=>{const r=await handler(it);done++;onProgress&&onProgress(done,total);return r});idx+=limit;const part=await Promise.all(batch);results.push(...part);onBatch&&onBatch(part)}return results}
+  async function loadLogsList(){const res=await fetch('/api/logs',{method:'GET',mode:'cors',cache:'no-cache'});const data=await res.json();state.logs=Array.isArray(data.logs)?data.logs:[]}
+  function render(y,m,data){dom.title.textContent=`${y}年${m}月`;const ids=Object.keys(data).sort((a,b)=>data[b].t-data[a].t);dom.table.innerHTML='';let total=0,real=0,nonReal=0;const frag=document.createDocumentFragment();for(const id of ids){const o=data[id];total+=o.t;real+=o.r;nonReal+=o.n;const tr=document.createElement('tr');const label = o.label || id;tr.innerHTML=`<td class=\"px-6 py-3 text-sm text-gray-800\">${label}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${o.t}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${o.r}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${o.n}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${o.last||'--'}</td>`;frag.appendChild(tr)}dom.table.appendChild(frag);dom.ipCount.textContent=ids.length;dom.total.textContent=total;dom.real.textContent=real;dom.nonReal.textContent=nonReal}
+  async function buildMonthIpTotals(y,m){try{dom.loading.classList.remove('hidden');updateProgress(0,state.logs.length);const ym=`${y}-${pad(m)}`;const map={};const handler=async(f)=>{try{const url=`/api/log?timestamp=${Date.now()}&file=${encodeURIComponent(f.id)}`;const r=await fetchWithTimeout(url,4000).catch(()=>null);if(!r||!r.ok)return null;const data=await r.json();const key=`${f.id}:${data.hash}`;let entries=STATS_CACHE.get(key);if(!entries){entries=parseLogContent(data.content);STATS_CACHE.set(key,entries);}const rows=entries.filter(e=>e.isoDate.startsWith(ym));for(const e of rows){const cur=map[f.id]||{t:0,r:0,n:0,last:'',label:f.label};cur.t+=1;if(e.isRealUser)cur.r+=1;else cur.n+=1;if(!cur.last||e.datetime>cur.last)cur.last=e.datetime;map[f.id]=cur}return true}catch(_){return null}};await runWithConcurrency(state.logs,handler,4,updateProgress);render(y,m,map)}finally{dom.loading.classList.add('hidden')}}
+  function init(){const t=new Date();state.calYear=t.getFullYear();state.calMonth=t.getMonth()+1;dom.prev.addEventListener('click',()=>{if(state.calMonth===1){state.calYear--;state.calMonth=12}else state.calMonth--;buildMonthIpTotals(state.calYear,state.calMonth)});dom.next.addEventListener('click',()=>{if(state.calMonth===12){state.calYear++;state.calMonth=1}else state.calMonth++;buildMonthIpTotals(state.calYear,state.calMonth)});dom.refresh.addEventListener('click',()=>buildMonthIpTotals(state.calYear,state.calMonth))}
+  window.addEventListener('DOMContentLoaded',async()=>{init();await loadLogsList();await buildMonthIpTotals(state.calYear,state.calMonth)})
+  </script>
+</body>
+</html>

@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IP 43.128.81.191</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#2563EB',
+            accent: '#F59E0B',
+            success: '#10B981',
+            danger: '#EF4444',
+            real: '#14B8A6', // 真实用户标识色
+            bot: '#9CA3AF'   // 机器人标识色
+          }
+        }
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .log-row-hover { @apply hover:bg-gray-50 transition-colors; }
+      .status-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+      .real-user-tag { @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-teal-100 text-teal-800; }
+      .bot-user-tag { @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800; }
+      .scan-user-tag { @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700; }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="container mx-auto px-4 py-6 max-w-6xl">
+    <!-- 头部信息 -->
+    <header class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center">
+      <div>
+        <h1 class="text-2xl font-bold flex items-center text-gray-800">
+          <i class="fa fa-server text-accent mr-3"></i>
+          
+        </h1>
+        <p class="text-gray-500 mt-1">RM GROUP</p>
+        <p class="text-xs text-gray-400 mt-0.5"></p>
+      </div>
+      
+      <div class="mt-4 md:mt-0 flex items-center space-x-4">
+        <!-- 连接状态 -->
+        <div class="flex items-center">
+          <span id="conn-status" class="w-2 h-2 rounded-full bg-red-500 status-pulse mr-2"></span>
+          <span id="status-text" class="text-sm text-gray-600">未连接</span>
+        </div>
+        
+        <!-- 日志文件选择 -->
+        <div class="flex items-center space-x-2">
+          <label for="log-file-select" class="text-sm text-gray-600">日志文件:</label>
+          <select id="log-file-select" class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-primary min-w-[220px]"></select>
+        </div>
+
+        <!-- 刷新控制 -->
+        <div class="flex items-center space-x-2">
+          <label for="refresh-interval" class="text-sm text-gray-600">刷新间隔:</label>
+          <select id="refresh-interval" class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-primary">
+            <option value="5">5秒</option>
+            <option value="10" selected>10秒</option>
+            <option value="30">30秒</option>
+            <option value="60">1分钟</option>
+          </select>
+          <button id="refresh-now" class="bg-primary text-white px-3 py-1 rounded text-sm flex items-center hover:bg-primary/90 transition-colors">
+            <i class="fa fa-refresh mr-1"></i> 立即刷新
+          </button>
+        </div>
+
+        <a href="/stats.html" class="bg-success text-white px-3 py-1 rounded text-sm flex items-center hover:bg-success/90 transition-colors">
+          <i class="fa fa-bar-chart mr-1"></i> 访问统计
+        </a>
+      </div>
+    </header>
+    
+    <!-- 筛选栏 -->
+    <div class="bg-white p-4 rounded-lg shadow mb-6">
+      <div class="flex flex-wrap gap-3">
+        <!-- 状态码筛选（默认301且不可更改） -->
+        <div class="flex items-center space-x-2">
+          <label class="text-sm text-gray-600">状态码:</label>
+          <select id="status-filter" class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-primary" disabled>
+            <option value="301" selected>仅301（正常跳转）</option>
+          </select>
+        </div>
+        
+        <!-- 路径筛选（默认/且不可更改） -->
+        <div class="flex items-center space-x-2">
+          <label class="text-sm text-gray-600">请求路径:</label>
+          <select id="path-filter" class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-primary" disabled>
+            <option value="/" selected>仅根路径（/）</option>
+          </select>
+        </div>
+        
+        <!-- 用户类型筛选 -->
+        <div class="flex items-center space-x-2">
+          <label class="text-sm text-gray-600">用户类型:</label>
+          <select id="user-type-filter" class="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-primary">
+            <option value="real" selected>仅真实用户</option>
+            <option value="all">全部（含机器人）</option>
+            <option value="bot">仅机器人</option>
+            <option value="scan">仅扫描/无效</option>
+          </select>
+        </div>
+        
+        <!-- 日期筛选 -->
+        <div class="flex items-center space-x-2">
+          <label class="text-sm text-gray-600">日期范围:</label>
+          <button id="filter-today" class="px-3 py-1 border border-primary bg-primary text-white rounded text-sm">今日</button>
+          <button id="filter-yesterday" class="px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors">昨日</button>
+          <button id="filter-all" class="px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors">全部</button>
+          <button id="open-analyzer-calendar" class="px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors">
+            <i class="fa fa-calendar mr-1"></i> 历史日历
+          </button>
+        </div>
+        
+        <!-- 高频IP过滤开关 -->
+        <div class="flex items-center space-x-2">
+          <label class="text-sm text-gray-600">过滤设置:</label>
+          <div class="flex items-center">
+            <input type="checkbox" id="filter-highfreq" checked class="h-4 w-4 text-primary focus:ring-primary border-gray-300 rounded">
+            <label for="filter-highfreq" class="ml-1 text-sm text-gray-600">过滤高频IP（>50次/天）</label>
+          </div>
+        </div>
+        
+        <!-- IP搜索 -->
+      <div class="relative flex-grow max-w-md">
+        <input type="text" id="ip-search" placeholder="搜索IP地址..." class="w-full pl-8 pr-3 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-primary">
+        <i class="fa fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+      </div>
+      <div class="flex items-center space-x-2 ml-4">
+        <input type="text" id="isp-rule-input" placeholder="输入运营商名称..." class="w-48 px-2 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-primary">
+        <button id="isp-rule-add" class="px-3 py-1 bg-danger text-white rounded text-sm">
+          标记为机器人
+        </button>
+      </div>
+      </div>
+    </div>
+    
+    <!-- 统计卡片 -->
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">301跳转总次数</p>
+        <p id="total-requests" class="text-2xl font-bold text-accent">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">真实用户跳转</p>
+        <p id="real-user-count" class="text-2xl font-bold text-real">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">独立IP数（真实）</p>
+        <p id="unique-real-ips" class="text-2xl font-bold text-real">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">高频访问IP数</p>
+        <p id="highfreq-ip-count" class="text-2xl font-bold text-danger">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">最后更新</p>
+        <p id="last-update" class="text-lg font-medium text-gray-800">--:--:--</p>
+      </div>
+    </div>
+    
+    <!-- 日志表格 -->
+    <div class="bg-white rounded-lg shadow overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">日期时间</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP地址</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">用户类型</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">浏览器标识</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">当日访问次数</th>
+            </tr>
+          </thead>
+          <tbody id="log-table" class="bg-white divide-y divide-gray-200">
+            <tr>
+              <td colspan="5" class="px-6 py-12 text-center text-gray-500">
+                <div class="flex flex-col items-center">
+                  <i class="fa fa-circle-o-notch fa-spin text-primary text-2xl mb-2"></i>
+                  <p>等待加载日志数据...</p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      
+      <!-- 分页 -->
+      <div class="px-6 py-3 border-t border-gray-200 flex justify-between items-center">
+        <div class="text-sm text-gray-600">
+          显示 <span id="show-range">0-0</span> 条，共 <span id="total-count">0</span> 条
+        </div>
+        <div class="flex space-x-2">
+          <button id="prev-page" class="px-3 py-1 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed" disabled>上一页</button>
+          <button id="next-page" class="px-3 py-1 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed">下一页</button>
+        </div>
+      </div>
+  </div>
+  </div>
+
+  <div id="analyzer-calendar-modal" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-50">
+    <div class="bg-white rounded-lg shadow-lg p-4 w-[680px]">
+      <div class="flex items-center justify-between mb-3">
+        <button id="analyzer-prev-month" class="px-2 py-1 border border-gray-300 rounded text-sm">上一月</button>
+        <div id="analyzer-calendar-title" class="text-lg font-semibold"></div>
+        <button id="analyzer-next-month" class="px-2 py-1 border border-gray-300 rounded text-sm">下一月</button>
+      </div>
+      <div class="grid grid-cols-7 gap-2" id="analyzer-calendar-grid"></div>
+      <div class="mt-3 text-right">
+        <button id="analyzer-close-calendar" class="px-3 py-1 border border-gray-300 rounded text-sm">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="analyzer-calendar-loading" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-50">
+    <div class="bg-white rounded-lg shadow-lg p-6 w-80 text-center">
+      <i class="fa fa-circle-o-notch fa-spin text-primary text-2xl mb-2"></i>
+      <p class="text-gray-700">加载中… 正在生成日历统计</p>
+      <div class="mt-3">
+        <div class="w-full bg-gray-200 rounded h-2 overflow-hidden">
+          <div id="an-cal-progress-bar" class="h-2 bg-primary" style="width:0%"></div>
+        </div>
+        <p id="an-cal-progress-text" class="text-xs text-gray-600 mt-1">0%</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="analyzer-loading" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-40">
+    <div class="bg-white rounded-lg shadow-lg p-6 w-80 text-center">
+      <i class="fa fa-circle-o-notch fa-spin text-primary text-2xl mb-2"></i>
+      <p class="text-gray-700">加载中… 正在读取日志</p>
+      <div class="mt-3">
+        <div class="w-full bg-gray-200 rounded h-2 overflow-hidden">
+          <div id="an-loader-bar" class="h-2 bg-primary" style="width:0%"></div>
+        </div>
+        <p id="an-loader-text" class="text-xs text-gray-600 mt-1">0%</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const state = {
+    logEntries: [],          // 原始日志条目（含所有301请求）
+    processedEntries: [],    // 处理后的条目（含真实用户判断）
+    filteredEntries: [],     // 筛选后的条目
+    currentPage: 1,
+    pageSize: 50,
+    lastDataHash: '',
+    refreshInterval: 10,
+    timer: null,
+    dateFilter: 'today',     // 日期筛选：today/yesterday/all/custom
+    customDate: '',
+    userTypeFilter: 'real',  // 用户类型筛选：real/all/bot
+    filterHighFreq: true,
+    availableLogs: [],
+    selectedLogId: '',
+    dateLocked: false
+  };
+
+  const dom = {
+    connStatus: document.getElementById('conn-status'),
+    statusText: document.getElementById('status-text'),
+    monitorFile: document.getElementById('monitor-file'),
+    refreshInterval: document.getElementById('refresh-interval'),
+    refreshNow: document.getElementById('refresh-now'),
+    logFileSelect: document.getElementById('log-file-select'),
+    totalRequests: document.getElementById('total-requests'),
+    realUserCount: document.getElementById('real-user-count'),
+    uniqueRealIps: document.getElementById('unique-real-ips'),
+    highfreqIpCount: document.getElementById('highfreq-ip-count'),
+    lastUpdate: document.getElementById('last-update'),
+    logTable: document.getElementById('log-table'),
+    showRange: document.getElementById('show-range'),
+    totalCount: document.getElementById('total-count'),
+    prevPage: document.getElementById('prev-page'),
+    nextPage: document.getElementById('next-page'),
+    filterToday: document.getElementById('filter-today'),
+    filterYesterday: document.getElementById('filter-yesterday'),
+    filterAll: document.getElementById('filter-all'),
+    customDate: document.getElementById('custom-date'),
+    ipSearch: document.getElementById('ip-search'),
+    userTypeFilter: document.getElementById('user-type-filter'),
+    filterHighfreq: document.getElementById('filter-highfreq'),
+    analyzerCalendarModal: document.getElementById('analyzer-calendar-modal'),
+    analyzerCalendarTitle: document.getElementById('analyzer-calendar-title'),
+    analyzerCalendarGrid: document.getElementById('analyzer-calendar-grid'),
+    ispRuleInput: document.getElementById('isp-rule-input'),
+    ispRuleAdd: document.getElementById('isp-rule-add')
+  };
+  const USER_RULES = new Set();
+  async function loadUserRules(){
+    try{const r=await fetch('/api/isp-rules',{method:'GET',mode:'cors',cache:'no-cache'});if(!r.ok)return;const d=await r.json();(Array.isArray(d.rules)?d.rules:[]).forEach(x=>USER_RULES.add(String(x||'')));}catch(e){}
+  }
+
+  async function loadLogsList() {
+    try {
+      const res = await fetch('/api/logs', { method: 'GET', mode: 'cors', cache: 'no-cache' });
+      if (!res.ok) throw new Error('获取日志列表失败');
+      const data = await res.json();
+      state.availableLogs = Array.isArray(data.logs) ? data.logs : [];
+      dom.logFileSelect.innerHTML = '';
+      state.availableLogs.forEach((f, idx) => {
+        const opt = document.createElement('option');
+        opt.value = f.id;
+        opt.textContent = f.label;
+        if (idx === 0) opt.selected = true;
+        dom.logFileSelect.appendChild(opt);
+      });
+      const params = new URLSearchParams(window.location.search);
+      const queryFile = params.get('file');
+      const queryDate = params.get('date');
+      const found = state.availableLogs.find(f => f.id === queryFile);
+      state.selectedLogId = (found?.id) || (state.availableLogs[0]?.id || '');
+      dom.logFileSelect.value = state.selectedLogId;
+      if (dom.monitorFile) dom.monitorFile.textContent = found?.label || state.availableLogs[0]?.label || '--';
+      if (queryDate) {
+        state.customDate = queryDate;
+        state.dateFilter = 'custom';
+        state.dateLocked = true;
+      }
+    } catch (e) {
+      dom.logFileSelect.innerHTML = '<option value="">无法加载日志列表</option>';
+    }
+  }
+
+  // 真实浏览器User-Agent关键词库（排除爬虫/机器人）
+  const REAL_BROWSER_KEYWORDS = [
+    'Chrome', 'Safari', 'Firefox', 'Edge', 'Opera', 'Brave',
+    'Mobile Safari', 'Android Browser', 'Chrome for Android',
+    'Firefox for Android', 'Edge Mobile', 'Samsung Browser'
+  ];
+
+  // 爬虫/机器人User-Agent关键词库
+  const BOT_KEYWORDS = [
+    'bot', 'crawler', 'spider', 'scraper', 'curl', 'wget',
+    'python', 'java', 'node', 'axios', 'request', 'httpclient',
+    'okhttp', 'go-http-client', 'php', 'ruby', 'perl',
+    'headlesschrome', 'phantomjs', 'puppeteer', 'playwright', 'selenium',
+    'lighthouse', 'pagespeed', 'uptimerobot', 'statuscake', 'monitor',
+    'postman', 'insomnia',
+    'bingbot', 'googlebot', 'yandexbot', 'baiduspider', 'sogou spider',
+    '360spider', 'youdaobot', 'toutiabot', 'facebookexternalhit'
+  ];
+
+  // 合理Referer关键词（真实用户通常有来源）
+  const VALID_REFERER_KEYWORDS = [
+    'http', 'https', 'www.', '.com', '.cn', '.net', '.org',
+    'baidu.com', 'google.com', 'sogou.com', 'so.com', 'bing.com',
+    'weixin.qq.com', 'qq.com', 'weibo.com', 'zhihu.com'
+  ];
+
+  // 高频访问阈值（一天内超过该次数判定为扫描）
+  const HIGH_FREQ_THRESHOLD = 50;
+  const PER_MINUTE_THRESHOLD = 3;
+
+  // 工具函数：获取今日、昨日日期（YYYY-MM-DD格式）
+  function getDateStr(daysOffset = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + daysOffset);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function parseLogContent(content, onProgress) {
+    const lines = content.trim().split('\n');
+    const rawEntries = [];
+    const logRegex = /^(\S+) \S+ \S+ \[([^\]]+)\] "GET \/ HTTP\/\d+\.\d+" 301 \d+ "([^"]*)" "([^"]*)"/i;
+    const total = lines.length || 1;
+    let processed = 0;
+    const step = Math.max(1, Math.floor(total/50));
+    lines.forEach((line, index) => {
+      try {
+        const match = line.match(logRegex);
+        if (match) {
+          const [, ip, utcTimeStr, referer, userAgent] = match;
+          const dateObj = parseUtcToBeijing(utcTimeStr);
+          const isRealBrowser = isRealUserAgent(userAgent);
+          const isRefererValid = isRefererReasonable(referer);
+          rawEntries.push({
+            ip,
+            date: dateObj.date,
+            time: dateObj.time,
+            datetime: `${dateObj.date} ${dateObj.time}`,
+            isoDate: dateObj.date,
+            referer: referer || '-',
+            userAgent: userAgent || '-',
+            isRealBrowser,
+            isRefererValid,
+            path: '/'
+          });
+        }
+      } catch (error) {
+        
+      }
+      processed++;
+      if (onProgress && (processed % step === 0)) {
+        const pct = Math.round(processed*100/total);
+        onProgress(pct);
+      }
+    });
+    if (onProgress) onProgress(100);
+    const deduped = Array.from(new Map(
+      rawEntries.map(item => [`${item.ip}-${item.datetime.slice(0, 16)}`, item])
+    ).values());
+    const entries = deduped.reverse();
+    const ipCount = {};
+    const minuteCount = {};
+    entries.forEach(e => {
+      ipCount[e.ip] = (ipCount[e.ip] || 0) + 1;
+      const mKey = `${e.ip}-${e.datetime.slice(0, 16)}`;
+      minuteCount[mKey] = (minuteCount[mKey] || 0) + 1;
+    });
+    const highfreqIps = new Set(Object.entries(ipCount).filter(([, c]) => c > HIGH_FREQ_THRESHOLD).map(([ip]) => ip));
+    const scanMinuteKeys = new Set(Object.entries(minuteCount).filter(([, c]) => c > PER_MINUTE_THRESHOLD).map(([k]) => k));
+    return entries.map(e => {
+      const mKey = `${e.ip}-${e.datetime.slice(0, 16)}`;
+      const isScan = highfreqIps.has(e.ip) || scanMinuteKeys.has(mKey);
+      const isRealUser = e.isRealBrowser && !isScan;
+      return {
+        ...e,
+        isScan,
+        isRealUser,
+        isBot: !isRealUser
+      };
+    });
+  }
+
+  // UTC时间转北京时间（精确到时分秒）
+  function parseUtcToBeijing(utcTimeStr) {
+    try {
+      const parts = utcTimeStr.split(' ');
+      const dt = parts[0];
+      const tz = parts[1] || '+0000';
+      const [dPart, monStr, rest] = dt.split('/');
+      const year = rest.split(':')[0];
+      const h = rest.split(':')[1];
+      const mi = rest.split(':')[2];
+      const s = rest.split(':')[3];
+      const monthMap = {Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12'};
+      const month = monthMap[monStr];
+      if (!month) throw new Error('bad month');
+      const sign = tz[0] === '-' ? -1 : 1;
+      const tzHours = parseInt(tz.slice(1,3),10) || 0;
+      const tzMins = parseInt(tz.slice(3,5),10) || 0;
+      const offsetMs = sign * (tzHours*60 + tzMins) * 60 * 1000;
+      const base = Date.parse(`${year}-${month}-${dPart}T${h}:${mi}:${s}Z`);
+      const utcMs = base - offsetMs;
+      const local = new Date(utcMs);
+      const y = local.getFullYear();
+      const m = String(local.getMonth()+1).padStart(2,'0');
+      const d = String(local.getDate()).padStart(2,'0');
+      const hh = String(local.getHours()).padStart(2,'0');
+      const mm = String(local.getMinutes()).padStart(2,'0');
+      const ss = String(local.getSeconds()).padStart(2,'0');
+      return { date: `${y}-${m}-${d}`, time: `${hh}:${mm}:${ss}` };
+    } catch (error) {
+      return { date: '--', time: '--' };
+    }
+  }
+
+  // 验证是否为真实用户的User-Agent
+  function isRealUserAgent(userAgent) {
+    if (!userAgent) return false;
+    const lowerUA = userAgent.toLowerCase();
+    
+    // 排除机器人关键词
+    for (const botKeyword of BOT_KEYWORDS) {
+      if (lowerUA.includes(botKeyword.toLowerCase())) {
+        return false;
+      }
+    }
+    
+    // 包含真实浏览器关键词
+    for (const browserKeyword of REAL_BROWSER_KEYWORDS) {
+      if (userAgent.includes(browserKeyword)) {
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
+  // 验证Referer是否合理
+  function isRefererReasonable(referer) {
+    if (!referer || referer === '-') return false;
+    
+    // 排除自身域名（避免循环跳转）
+    if (referer.includes('43.128.81.191') || referer.includes(window.location.hostname)) {
+      return false;
+    }
+    
+    // 包含合理来源关键词
+    for (const keyword of VALID_REFERER_KEYWORDS) {
+      if (referer.includes(keyword)) {
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
+  // 统计分析（增强真实用户相关统计）
+  function analyzeLogs(entries) {
+    const ipCount = {}; // IP访问次数统计
+    const realUserIps = new Set(); // 真实用户IP集合
+    const highfreqIps = new Set(); // 高频IP集合
+    let realUserCount = 0;
+    
+    // 统计IP访问次数和真实用户
+    entries.forEach(entry => {
+      // IP访问次数统计
+      ipCount[entry.ip] = (ipCount[entry.ip] || 0) + 1;
+      
+      // 真实用户统计
+      if (entry.isRealUser) {
+        realUserCount++;
+        realUserIps.add(entry.ip);
+      }
+    });
+    
+    // 高频IP统计（超过阈值）
+    for (const [ip, count] of Object.entries(ipCount)) {
+      if (count > HIGH_FREQ_THRESHOLD) {
+        highfreqIps.add(ip);
+      }
+    }
+    
+    return {
+      total: entries.length,
+      realUserCount,
+      uniqueRealIps: realUserIps.size,
+      highfreqIpCount: highfreqIps.size,
+      ipCount,
+      highfreqIps
+    };
+  }
+
+  // 应用筛选条件（增强真实用户筛选逻辑）
+  function applyFilters() {
+    let filtered = [...state.processedEntries];
+    const ipSearch = dom.ipSearch.value.trim().toLowerCase();
+    const { filterHighFreq, userTypeFilter, dateFilter } = state;
+    
+    // 1. 日期筛选
+    if (dateFilter === 'today') {
+      const today = getDateStr();
+      filtered = filtered.filter(entry => entry.isoDate === today);
+    } else if (dateFilter === 'yesterday') {
+      const yesterday = getDateStr(-1);
+      filtered = filtered.filter(entry => entry.isoDate === yesterday);
+    } else if (dateFilter === 'custom' && state.customDate) {
+      filtered = filtered.filter(entry => entry.isoDate === state.customDate);
+    }
+    
+    // 2. 用户类型筛选
+    if (userTypeFilter === 'real') {
+      filtered = filtered.filter(entry => entry.isRealUser);
+    } else if (userTypeFilter === 'bot') {
+      filtered = filtered.filter(entry => entry.isBot);
+    } else if (userTypeFilter === 'scan') {
+      filtered = filtered.filter(entry => entry.isScan);
+    }
+    
+    // 3. 高频IP过滤
+    if (filterHighFreq) {
+      const { highfreqIps } = analyzeLogs(state.processedEntries);
+      filtered = filtered.filter(entry => !highfreqIps.has(entry.ip));
+    }
+    
+    // 4. IP搜索筛选
+    if (ipSearch) {
+      filtered = filtered.filter(entry => entry.ip.includes(ipSearch));
+    }
+    
+    state.filteredEntries = filtered;
+    state.currentPage = 1;
+
+    // 更新统计数据
+    const analysis = analyzeLogs(filtered);
+    dom.totalRequests.textContent = analysis.total;
+    dom.realUserCount.textContent = analysis.realUserCount;
+    dom.uniqueRealIps.textContent = analysis.uniqueRealIps;
+    dom.highfreqIpCount.textContent = analysis.highfreqIpCount;
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => { renderTable(); updatePagination(); });
+    } else {
+      renderTable();
+      updatePagination();
+    }
+  }
+
+  // 渲染表格（显示真实用户标识和关键信息）
+  function renderTable() {
+    const entries = state.filteredEntries;
+    const { currentPage, pageSize } = state;
+    const start = (currentPage - 1) * pageSize;
+    const end = start + pageSize;
+    const pageEntries = entries.slice(start, end);
+    const analysisAll = state.analysisAll || analyzeLogs(state.processedEntries);
+    state.analysisAll = analysisAll;
+    const { ipCount, highfreqIps } = analysisAll;
+    let html = '';
+
+    if (pageEntries.length === 0) {
+      const filterText = state.dateFilter === 'today' ? '今日' : state.dateFilter === 'yesterday' ? '昨日' : '全部日期';
+      const userText = state.userTypeFilter === 'real' ? '真实用户' : state.userTypeFilter === 'bot' ? '机器人' : '所有用户';
+      dom.logTable.innerHTML = `<tr><td colspan="5" class="px-6 py-12 text-center text-gray-500">
+        <i class="fa fa-folder-open-o text-2xl mb-2"></i>
+        <p>没有找到${filterText}的${userText}301跳转日志</p>
+      </td></tr>`;
+      dom.showRange.textContent = '0-0';
+      dom.totalCount.textContent = '0';
+      return;
+    }
+
+    pageEntries.forEach(entry => {
+      const isHighFreq = highfreqIps.has(entry.ip);
+      const simplifiedUA = simplifyUserAgent(entry.userAgent);
+      const cachedIsp = ispCache.get(entry.ip);
+      const ispLabel = (cachedIsp && cachedIsp !== '公共网络') ? cachedIsp : '查询运营商…';
+      html += `
+        <tr class="log-row-hover ${isHighFreq ? 'bg-red-50' : ''}">
+          <td class="px-6 py-4 text-sm text-gray-900">${entry.datetime}</td>
+          <td class="px-6 py-4 text-sm font-mono ${isHighFreq ? 'text-danger font-bold' : ''}">
+            ${entry.ip}
+            <span class="ml-2 text-xs text-gray-600 isp-tag" data-ip="${entry.ip}">${ispLabel}</span>
+            ${isHighFreq ? '<span class="ml-2 text-xs text-danger">(高频)</span>' : ''}
+          </td>
+          <td class="px-6 py-4 text-sm">
+            ${entry.isRealUser ? '<span class="real-user-tag"><i class="fa fa-user mr-1"></i>真实用户</span>' : (entry.isScan ? '<span class="scan-user-tag"><i class="fa fa-bullseye mr-1"></i>扫描/无效</span>' : '<span class="bot-user-tag"><i class="fa fa-robot mr-1"></i>机器人</span>')}
+          </td>
+          <td class="px-6 py-4 text-sm text-gray-600 max-w-xs truncate" title="${entry.userAgent}">
+            ${simplifiedUA}
+          </td>
+          <td class="px-6 py-4 text-sm text-gray-600">${ipCount[entry.ip] || 1}</td>
+        </tr>`;
+    });
+    dom.logTable.innerHTML = html;
+    setTimeout(() => {
+      const token = state.loadingToken;
+      pageEntries.forEach(e => {
+        const v = ispCache.get(e.ip);
+        if (!v || v === '公共网络') ensureIsp(e.ip, token);
+      });
+    }, 0);
+
+    dom.showRange.textContent = `${start + 1}-${Math.min(end, entries.length)}`;
+    dom.totalCount.textContent = entries.length;
+  }
+
+  // 解析缓存用于快速统计
+  const STATS_CACHE = new Map();
+
+  const ispCache = new Map();
+  let ispQueue = 0;
+  const ISP_CONCURRENCY = 4;
+  const HOSTING_KEYWORDS = ['DIGITALOCEAN','Digitalocean','DigitalOcean','AMAZON','AMAZON-02','Amazon.com','AWS','EC2','GOOGLE-CLOUD-PLATFORM','Google Cloud','Google LLC','MICROSOFT','Azure','HURRICANE ELECTRIC','Hurricane Electric','HETZNER','Hetzner','CONTABO','Contabo','OVH','OVHcloud','LINODE','Linode','VULTR','Vultr','AKAMAI','Akamai','Leaseweb','Scaleway','Tencent','Alibaba','Aliyun','Scloud'];
+  const SUSPECT_KEYWORDS = ['ZENLAYER','Zenlayer','ONYPHE','ONYPHE SAS','Galeon','Alpha Strike','Detai Prosperous','Feo Prest','Alpha Strike Labs','Scloud Pte Ltd','PacketHub','Packethub','AROSSCLOUD','EZECOM'];
+  const FORCE_BOT_KEYWORDS = ['DIGITALOCEAN-ASN','GOOGLE-CLOUD-PLATFORM','AMAZON-02','Scloud Pte Ltd','Google LLC','Amazon.com, Inc.','Hurricane Electric LLC','Shenzhen Tencent Computer Systems Company Limited','Contabo GmbH'];
+  async function fetchWithTimeout(url, ms){
+    const c = new AbortController();
+    const t = setTimeout(()=>c.abort(), ms);
+    try{const r = await fetch(url,{signal:c.signal,method:'GET',mode:'cors',cache:'no-cache'});clearTimeout(t);return r}catch(e){clearTimeout(t);throw e}
+  }
+  async function fetchIsp(ip){
+    if(ispCache.has(ip) && ispCache.get(ip) !== '公共网络') return ispCache.get(ip);
+    try{
+      const ctrl = new AbortController();
+      const t = setTimeout(()=>{try{ctrl.abort();}catch(e){}}, 4000);
+      const r = await fetch('/api/isp?ip='+encodeURIComponent(ip), { method:'GET', cache:'no-cache', signal: ctrl.signal });
+      clearTimeout(t);
+      if(r.ok){
+        const d = await r.json();
+        const val = d.isp || '公共网络';
+        const upper = String(val||'').toUpperCase();
+        const matchUser = Array.from(USER_RULES).some(k=>upper.includes(String(k||'').toUpperCase()));
+        if (matchUser) {
+          state.processedEntries = state.processedEntries.map(e => e.ip===ip ? { ...e, isRealUser:false, isBot:true } : e);
+          applyFilters();
+        }
+        if (val && val !== '公共网络') { ispCache.set(ip, val); }
+        return val;
+      }
+    }catch(e){}
+    return '公共网络';
+  }
+  function updateIspTags(ip, val){
+    document.querySelectorAll('.isp-tag[data-ip="'+ip+'"]').forEach(el=>{
+      const cur = el.textContent || '';
+      if (val === '公共网络' && cur && cur !== '查询运营商…') return;
+      el.textContent = val;
+    });
+  }
+  async function ensureIsp(ip, token){
+    if(ispCache.has(ip) && ispCache.get(ip) !== '公共网络'){updateIspTags(ip, ispCache.get(ip));return;}
+    // 简单并发控制
+    while(ispQueue>=ISP_CONCURRENCY){await new Promise(r=>setTimeout(r,50));}
+    ispQueue++;
+    try{
+      const val = await fetchIsp(ip);
+      updateIspTags(ip, val);
+      const upper = String(val||'').toUpperCase();
+      const isForceBot = FORCE_BOT_KEYWORDS.some(k => upper.includes(k.toUpperCase()));
+      if(isForceBot){
+        if (token && token !== state.loadingToken) return;
+        state.processedEntries = state.processedEntries.map(e => e.ip===ip ? { ...e, isRealUser:false, isBot:true } : e);
+        applyFilters();
+      }
+    }finally{ispQueue--;}
+  }
+
+  async function detectHostingForIps(uniqueIps, token){
+    const map = new Map();
+    const ips = Array.from(uniqueIps);
+    let idx=0; const limit=ISP_CONCURRENCY;
+    while(idx<ips.length){
+      const batch = ips.slice(idx, idx+limit).map(async ip => {
+        const name = await fetchIsp(ip);
+        const upper = String(name||'').toUpperCase();
+        const isHosting = HOSTING_KEYWORDS.some(k => upper.includes(k.toUpperCase()));
+        const isSuspicious = SUSPECT_KEYWORDS.some(k => upper.includes(k.toUpperCase()));
+        const isForceBot = FORCE_BOT_KEYWORDS.some(k => upper.includes(k.toUpperCase())) || Array.from(USER_RULES).some(k=>upper.includes(String(k||'').toUpperCase()));
+        if(name && name !== '公共网络') updateIspTags(ip, name);
+        map.set(ip, { isHosting, isSuspicious, isForceBot, ispName: name||'' });
+      });
+      await Promise.all(batch);
+      idx += limit;
+      if (token && token !== state.loadingToken) break;
+    }
+    return map;
+  }
+
+  // 简化User-Agent显示
+  function simplifyUserAgent(userAgent) {
+    if (!userAgent || userAgent === '-') return '未知';
+    
+    // 提取核心浏览器信息
+    if (userAgent.includes('Chrome')) return 'Chrome浏览器';
+    if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return 'Safari浏览器';
+    if (userAgent.includes('Firefox')) return 'Firefox浏览器';
+    if (userAgent.includes('Edge')) return 'Edge浏览器';
+    if (userAgent.includes('Opera')) return 'Opera浏览器';
+    if (userAgent.includes('Samsung Browser')) return '三星浏览器';
+    if (userAgent.includes('Android Browser')) return '安卓原生浏览器';
+    if (userAgent.includes('Mobile Safari')) return '移动Safari';
+    
+    // 机器人标识
+    for (const botKeyword of BOT_KEYWORDS) {
+      if (userAgent.toLowerCase().includes(botKeyword.toLowerCase())) {
+        return `机器人(${botKeyword})`;
+      }
+    }
+    
+    return '其他';
+  }
+
+  // 更新分页
+  function updatePagination() {
+    const totalPages = Math.ceil(state.filteredEntries.length / state.pageSize);
+    dom.prevPage.disabled = state.currentPage <= 1;
+    dom.nextPage.disabled = state.currentPage >= totalPages;
+  }
+
+  // 加载日志（增强错误处理和数据处理）
+  async function loadLog(showSpinner = true) {
+    const reqToken = Date.now() + ':' + Math.random().toString(36).slice(2);
+    state.loadingToken = reqToken;
+    dom.statusText.textContent = '加载中...';
+    dom.connStatus.className = 'w-2 h-2 rounded-full bg-yellow-500 status-pulse mr-2';
+    const overlay = document.getElementById('analyzer-loading');
+    const setProg = (p)=>{try{if(showSpinner){overlay.classList.remove('hidden');document.getElementById('an-loader-bar').style.width=Math.max(0,Math.min(100,Math.round(p)))+'%';document.getElementById('an-loader-text').textContent=Math.max(0,Math.min(100,Math.round(p)))+'%';}}catch(e){}};
+    if (showSpinner) setProg(5);
+
+    try {
+      // 1. 网络请求
+      let response;
+      try {
+        const fileParam = state.selectedLogId ? `&file=${encodeURIComponent(state.selectedLogId)}` : '';
+        response = await fetch('/api/log?timestamp=' + Date.now() + fileParam, {
+          method: 'GET',
+          mode: 'cors',
+          cache: 'no-cache'
+        });
+        if (showSpinner) setProg(20);
+      } catch (networkError) {
+        throw new Error(`网络错误：无法连接到服务器（${networkError.message}）`);
+      }
+
+      // 2. HTTP状态码处理
+      if (!response.ok) {
+        const statusMsg = {
+          404: '接口未找到（/api/log）',
+          403: '权限不足：服务器拒绝访问',
+          500: '服务器内部错误',
+          503: '服务暂时不可用'
+        }[response.status] || `HTTP错误：${response.status} ${response.statusText}`;
+        throw new Error(statusMsg);
+      }
+
+      // 3. 数据解析
+      let data;
+      try {
+        data = await response.json();
+        if (showSpinner) setProg(40);
+      } catch (parseError) {
+        throw new Error(`数据解析错误：服务器返回格式异常`);
+      }
+
+      if (state.loadingToken !== reqToken) return; // 丢弃过期响应，避免竞态导致闪退/错乱
+
+      // 4. 数据验证
+      if (!data.content || !data.hash) throw new Error('服务器返回数据不完整');
+      if (dom.monitorFile && data.file && data.file.label) {
+        dom.monitorFile.textContent = data.file.label;
+      }
+
+      // 5. 数据未变化时不更新
+      if (data.hash === state.lastDataHash) {
+        dom.statusText.textContent = '已连接（无新数据）';
+        dom.connStatus.className = 'w-2 h-2 rounded-full bg-green-500 mr-2';
+        dom.lastUpdate.textContent = new Date().toLocaleTimeString();
+        if (showSpinner) overlay.classList.add('hidden');
+        return;
+      }
+
+      // 6. 解析并处理日志（添加真实用户判断）
+      const parsedEntries = parseLogContent(data.content,(pct)=>{ if (showSpinner) setProg(40+Math.floor(pct*0.5)); });
+      state.logEntries = parsedEntries;
+      state.processedEntries = parsedEntries;
+      state.lastDataHash = data.hash;
+      if (!state.dateLocked && state.dateFilter !== 'custom') {
+        state.dateFilter = 'today';
+        updateFilterButtons();
+      }
+      state.analysisAll = analyzeLogs(state.processedEntries);
+
+      applyFilters();
+      (async ()=>{
+        const curToken = state.loadingToken;
+        const uniqueIps = new Set(parsedEntries.map(e=>e.ip));
+        try{
+          const hostingMap = await detectHostingForIps(uniqueIps, curToken);
+          state.processedEntries = parsedEntries.map(e=>{
+            const info = hostingMap.get(e.ip) || { isHosting:false, isSuspicious:false, isForceBot:false };
+            const isHosting = info.isHosting;
+            const isSuspicious = info.isSuspicious;
+            const isForceBot = info.isForceBot;
+            const isConsumer = !isHosting && !isSuspicious;
+            const base = e.isRealBrowser && !e.isScan;
+            const uaMobile = (e.userAgent||'').includes('Mobile');
+            const isReal = isForceBot ? false : (isConsumer ? base : (base && (e.isRefererValid || uaMobile)));
+          return { ...e, isHosting: isHosting || isSuspicious, isRealUser: isReal, isBot: isForceBot || !isReal };
+          });
+          if (state.loadingToken !== curToken) return;
+          state.analysisAll = analyzeLogs(state.processedEntries);
+          applyFilters();
+        }catch(err){}
+      })();
+
+      // 7. 更新UI状态
+      dom.statusText.textContent = '已连接（数据正常）';
+      dom.connStatus.className = 'w-2 h-2 rounded-full bg-green-500 status-pulse mr-2';
+      dom.lastUpdate.textContent = new Date().toLocaleTimeString();
+      if (showSpinner) overlay.classList.add('hidden');
+
+      console.log(`成功加载：${parsedEntries.length}条301记录，其中真实用户记录${analyzeLogs(parsedEntries).realUserCount}条`);
+
+    } catch (error) {
+      // 错误处理
+      console.error('加载日志失败:', error);
+      dom.statusText.textContent = '连接失败';
+      dom.connStatus.className = 'w-2 h-2 rounded-full bg-red-500 mr-2';
+      overlay.classList.add('hidden');
+      
+      dom.logTable.innerHTML = `<tr><td colspan="6" class="px-6 py-12 text-center text-danger">
+        <i class="fa fa-exclamation-circle text-2xl mb-2"></i>
+        <p>加载失败: ${error.message}</p>
+        <p class="mt-1 text-sm text-gray-500">请检查：1. 服务器是否运行 2. 日志路径是否正确 3. 接口是否正常</p>
+      </td></tr>`;
+    }
+  }
+
+  // 设置刷新定时器
+  function setupRefresh() {
+    if (state.timer) clearInterval(state.timer);
+    state.refreshInterval = parseInt(dom.refreshInterval.value) || 10;
+    state.timer = setInterval(() => loadLog(false), state.refreshInterval * 1000);
+  }
+
+  // 初始化事件监听（新增筛选相关事件）
+  function initEventListeners() {
+    // 基础刷新事件
+    dom.refreshNow.addEventListener('click', () => loadLog(true));
+    dom.refreshInterval.addEventListener('change', setupRefresh);
+
+    dom.logFileSelect.addEventListener('change', () => {
+      state.selectedLogId = dom.logFileSelect.value;
+      const found = state.availableLogs.find(f => f.id === state.selectedLogId);
+      if (dom.monitorFile) dom.monitorFile.textContent = found?.label || '--';
+      if (state.timer) clearInterval(state.timer);
+      loadLog(true);
+      setupRefresh();
+    });
+
+    // 日期筛选事件
+    dom.filterToday.addEventListener('click', () => {
+      state.dateFilter = 'today';
+      updateFilterButtons();
+      applyFilters();
+    });
+
+    dom.filterYesterday.addEventListener('click', () => {
+      state.dateFilter = 'yesterday';
+      updateFilterButtons();
+      applyFilters();
+    });
+
+    dom.filterAll.addEventListener('click', () => {
+      state.dateFilter = 'all';
+      updateFilterButtons();
+      applyFilters();
+    });
+
+    document.getElementById('open-analyzer-calendar').addEventListener('click', async () => {
+      const t=new Date();state.calYear=t.getFullYear();state.calMonth=t.getMonth()+1;const overlay=document.getElementById('analyzer-calendar-loading');
+      try{overlay.classList.remove('hidden');updateAnalyzerCalProgress(0);const totals=await buildAnalyzerMonthTotals(state.calYear,state.calMonth,updateAnalyzerCalProgress);overlay.classList.add('hidden');document.getElementById('analyzer-calendar-modal').classList.remove('hidden');renderAnalyzerCalendar(state.calYear,state.calMonth,totals);}catch(e){overlay.classList.add('hidden');}
+    });
+    document.getElementById('analyzer-prev-month').addEventListener('click', async () => {
+      document.getElementById('analyzer-calendar-loading').classList.remove('hidden');updateAnalyzerCalProgress(0);
+      if(state.calMonth===1){state.calYear--;state.calMonth=12}else state.calMonth--;const totals=await buildAnalyzerMonthTotals(state.calYear,state.calMonth,updateAnalyzerCalProgress);document.getElementById('analyzer-calendar-loading').classList.add('hidden');renderAnalyzerCalendar(state.calYear,state.calMonth,totals);
+    });
+    document.getElementById('analyzer-next-month').addEventListener('click', async () => {
+      document.getElementById('analyzer-calendar-loading').classList.remove('hidden');updateAnalyzerCalProgress(0);
+      if(state.calMonth===12){state.calYear++;state.calMonth=1}else state.calMonth++;const totals=await buildAnalyzerMonthTotals(state.calYear,state.calMonth,updateAnalyzerCalProgress);document.getElementById('analyzer-calendar-loading').classList.add('hidden');renderAnalyzerCalendar(state.calYear,state.calMonth,totals);
+    });
+    document.getElementById('analyzer-close-calendar').addEventListener('click', () => {
+      document.getElementById('analyzer-calendar-modal').classList.add('hidden');
+    });
+
+    // 用户类型筛选事件
+    dom.userTypeFilter.addEventListener('change', () => {
+      state.userTypeFilter = dom.userTypeFilter.value;
+      applyFilters();
+    });
+
+    // 高频IP过滤开关事件
+    dom.filterHighfreq.addEventListener('change', () => {
+      state.filterHighFreq = dom.filterHighfreq.checked;
+      applyFilters();
+    });
+
+    // IP搜索（防抖）
+    dom.ipSearch.addEventListener('input', debounce(applyFilters, 300));
+
+    // 分页事件
+    dom.prevPage.addEventListener('click', () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        renderTable();
+        updatePagination();
+      }
+    });
+
+    dom.nextPage.addEventListener('click', () => {
+      const totalPages = Math.ceil(state.filteredEntries.length / state.pageSize);
+      if (state.currentPage < totalPages) {
+        state.currentPage++;
+        renderTable();
+        updatePagination();
+      }
+    });
+    dom.ispRuleAdd.addEventListener('click', async () => {
+      const name = String(dom.ispRuleInput.value||'').trim();
+      if(!name) return;
+      try{
+        const r = await fetch('/api/isp-rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+        if(r.ok){ const d = await r.json(); USER_RULES.clear(); (Array.isArray(d.rules)?d.rules:[]).forEach(x=>USER_RULES.add(String(x||''))); dom.ispRuleInput.value=''; applyFilters(); }
+      }catch(e){}
+    });
+  }
+
+  // 更新筛选按钮样式
+  function updateFilterButtons() {
+    // 日期筛选按钮
+    dom.filterToday.className = 'px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors';
+    dom.filterYesterday.className = 'px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors';
+    dom.filterAll.className = 'px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors';
+
+    if (state.dateFilter === 'today') {
+      dom.filterToday.className = 'px-3 py-1 border border-primary bg-primary text-white rounded text-sm';
+    } else if (state.dateFilter === 'yesterday') {
+      dom.filterYesterday.className = 'px-3 py-1 border border-primary bg-primary text-white rounded text-sm';
+    } else {
+      dom.filterAll.className = 'px-3 py-1 border border-primary bg-primary text-white rounded text-sm';
+    }
+  }
+
+  // 防抖函数
+  function debounce(func, delay) {
+    let timeoutId;
+    return function(...args) {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => func.apply(this, args), delay);
+    };
+  }
+
+  function pad(n){return String(n).padStart(2,'0')}
+  function daysInMonth(y,m){return new Date(y,m,0).getDate()}
+  function updateAnalyzerCalProgress(pct){try{const clamped=Math.max(0,Math.min(100,Math.round(pct)));document.getElementById('an-cal-progress-bar').style.width=clamped+'%';document.getElementById('an-cal-progress-text').textContent=clamped+'%';}catch(e){}}
+  async function buildAnalyzerMonthTotals(y,m,onProgress){
+    const ym=`${y}-${pad(m)}`;
+    const totals={};
+    const fileId=state.selectedLogId;
+    if(!fileId){onProgress&&onProgress(100);return totals;}
+    onProgress&&onProgress(10);
+    const r=await fetch('/api/log?timestamp='+Date.now()+'&file='+encodeURIComponent(fileId),{method:'GET',mode:'cors',cache:'no-cache'});
+    if(!r.ok){onProgress&&onProgress(100);return totals;}
+    onProgress&&onProgress(30);
+    const data=await r.json();
+    const key=`${fileId}:${data.hash}`;
+    let entries=STATS_CACHE.get(key);
+    if(!entries){entries=parseLogContent(data.content);STATS_CACHE.set(key,entries);} 
+    // 快速统计：不做外部 ISP 解析，保证秒开
+    const { filterHighFreq, userTypeFilter } = state;
+    let filtered = entries.filter(e=>e.isoDate.startsWith(ym));
+    if (userTypeFilter === 'real') filtered = filtered.filter(e=>e.isRealBrowser && !e.isScan);
+    else if (userTypeFilter === 'bot') filtered = filtered.filter(e=>!e.isRealBrowser || e.isScan);
+    else if (userTypeFilter === 'scan') filtered = filtered.filter(e=>e.isScan);
+    if (filterHighFreq){
+      const { highfreqIps } = analyzeLogs(entries);
+      filtered = filtered.filter(e=>!highfreqIps.has(e.ip));
+    }
+    for (const e of filtered){ totals[e.isoDate] = (totals[e.isoDate]||0)+1; }
+    onProgress&&onProgress(90);
+    // 后台精修：仅在需要真实用户精确口径时进行，完成后无打断地更新日历
+    if(userTypeFilter==='real'){
+      (async()=>{
+        try{
+          const curToken=state.loadingToken;
+          const ips=new Set(entries.map(e=>e.ip));
+          const hostingMap=await detectHostingForIps(ips,curToken);
+          if (state.loadingToken!==curToken) return;
+          let refined=entries.filter(e=>e.isoDate.startsWith(ym)).map(e=>{
+            const info=hostingMap.get(e.ip)||{isHosting:false,isSuspicious:false,isForceBot:false};
+            const isHosting=info.isHosting;const isSuspicious=info.isSuspicious;const isForceBot=info.isForceBot;
+            const isConsumer=!isHosting&&!isSuspicious;const base=e.isRealBrowser&&!e.isScan;const uaMobile=(e.userAgent||'').includes('Mobile');
+            const isReal=isForceBot?false:(isConsumer?base:(base&&(e.isRefererValid||uaMobile)));
+            return {...e,isRealUser:isReal,isBot:isForceBot||!isReal};
+          });
+          if(filterHighFreq){const { highfreqIps }=analyzeLogs(entries);refined=refined.filter(e=>!highfreqIps.has(e.ip));}
+          const totals2={}; for(const e of refined){ totals2[e.isoDate]=(totals2[e.isoDate]||0)+1; }
+          // 若有差异，更新当前日历网格
+          const changed=Object.keys({...totals, ...totals2}).some(k=> (totals[k]||0)!==(totals2[k]||0));
+          if(changed){ renderAnalyzerCalendar(y,m,totals2); }
+        }catch(_){ }
+      })();
+    }
+    onProgress&&onProgress(100);
+    return totals;
+  }
+  function renderAnalyzerCalendar(y,m,totals){dom.analyzerCalendarTitle.textContent=`${y}年${m}月`;dom.analyzerCalendarGrid.innerHTML='';const first=new Date(y,m-1,1).getDay();for(let i=0;i<first;i++){const d=document.createElement('div');d.className='h-16';dom.analyzerCalendarGrid.appendChild(d)}const days=daysInMonth(y,m);for(let d=1;d<=days;d++){const date=`${y}-${pad(m)}-${pad(d)}`;const cell=document.createElement('button');cell.className='h-16 border border-gray-200 rounded flex flex-col items-center justify-center hover:bg-gray-50';cell.innerHTML=`<div class="text-gray-700">${d}</div><div class="text-primary text-sm">${totals[date]||0}</div>`;cell.addEventListener('click',()=>{state.customDate=date;state.dateFilter='custom';applyFilters();dom.analyzerCalendarModal.classList.add('hidden')});dom.analyzerCalendarGrid.appendChild(cell)}}
+
+  // 初始化
+  window.addEventListener('DOMContentLoaded', () => {
+    initEventListeners();
+    setTimeout(async () => {
+      await loadUserRules();
+      await loadLogsList();
+      await loadLog();
+      setupRefresh();
+      updateFilterButtons();
+      const todayStr = getDateStr();
+    }, 100);
+  });
+</script>
+</body>
+</html>

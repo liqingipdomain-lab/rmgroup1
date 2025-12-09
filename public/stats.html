@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RM GROUP 访问统计</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <script>
+    tailwind.config = { theme: { extend: { colors: { primary: '#2563EB', accent: '#F59E0B', success: '#10B981', danger: '#EF4444' } } } }
+  </script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="container mx-auto px-4 py-6 max-w-6xl">
+    <header class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center">
+      <div>
+        <h1 class="text-2xl font-bold flex items-center text-gray-800">
+          <i class="fa fa-bar-chart text-accent mr-3"></i>
+          日志访问统计
+        </h1>
+        <p class="text-gray-500 mt-1">RM GROUP</p>
+      </div>
+      <div class="mt-4 md:mt-0 flex items-center space-x-4">
+        <div class="flex items-center space-x-2">
+          <label class="text-sm text-gray-600">日期:</label>
+          <button id="open-stats-calendar" class="px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-50 transition-colors">
+            <i class="fa fa-calendar mr-1"></i> 历史日历
+          </button>
+        </div>
+        <button id="refresh-stats" class="bg-primary text-white px-3 py-1 rounded text-sm flex items-center hover:bg-primary/90 transition-colors">
+          <i class="fa fa-refresh mr-1"></i> 刷新
+        </button>
+        <a href="/click.html?date=today&type=real" class="bg-success text-white px-3 py-1 rounded text-sm flex items-center hover:bg-success/90 transition-colors">
+          <i class="fa fa-list mr-1"></i> 日志分析
+        </a>
+        <a href="/monthly-stats.html" class="bg-primary text-white px-3 py-1 rounded text-sm flex items-center hover:bg-primary/90 transition-colors">
+          <i class="fa fa-calendar mr-1"></i> 月度IP统计
+        </a>
+      </div>
+    </header>
+
+    <div id="loading-modal" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-50">
+      <div class="bg-white rounded-lg shadow-lg p-6 w-80 text-center">
+        <i class="fa fa-circle-o-notch fa-spin text-primary text-2xl mb-2"></i>
+        <p class="text-gray-700">加载中… 正在统计所有日志</p>
+        <div class="mt-3">
+          <div class="w-full bg-gray-200 rounded h-2 overflow-hidden">
+            <div id="stats-progress-bar" class="h-2 bg-primary" style="width:0%"></div>
+          </div>
+          <p id="stats-progress-text" class="text-xs text-gray-600 mt-1">0 / 0</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="calendar-modal" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-50">
+      <div class="bg-white rounded-lg shadow-lg p-4 w-[680px]">
+        <div class="flex items-center justify-between mb-3">
+          <button id="prev-month" class="px-2 py-1 border border-gray-300 rounded text-sm">上一月</button>
+          <div id="calendar-title" class="text-lg font-semibold"></div>
+          <button id="next-month" class="px-2 py-1 border border-gray-300 rounded text-sm">下一月</button>
+        </div>
+        <div class="grid grid-cols-7 gap-2" id="calendar-grid"></div>
+        <div class="mt-3 text-right">
+          <button id="close-calendar" class="px-3 py-1 border border-gray-300 rounded text-sm">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="calendar-loading" class="fixed inset-0 bg-black/30 flex items-center justify-center hidden z-50">
+      <div class="bg-white rounded-lg shadow-lg p-6 w-80 text-center">
+        <i class="fa fa-circle-o-notch fa-spin text-primary text-2xl mb-2"></i>
+        <p class="text-gray-700">加载中… 正在生成日历统计</p>
+        <div class="mt-3">
+          <div class="w-full bg-gray-200 rounded h-2 overflow-hidden">
+            <div id="cal-progress-bar" class="h-2 bg-primary" style="width:0%"></div>
+          </div>
+          <p id="cal-progress-text" class="text-xs text-gray-600 mt-1">0 / 0</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">总IP 数量</p>
+        <p id="log-count" class="text-2xl font-bold text-accent">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">总访问(当日)</p>
+        <p id="total-visits" class="text-2xl font-bold text-primary">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">真实用户(当日)</p>
+        <p id="real-users" class="text-2xl font-bold text-success">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <p class="text-gray-500 text-sm">机器人/可疑/扫描无效</p>
+        <p id="unique-real-ips" class="text-2xl font-bold text-danger">0</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">日志</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">当日访问</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">真实用户</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">机器人/可疑/扫描无效</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">高频IP</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">最后记录时间</th>
+            </tr>
+          </thead>
+          <tbody id="stats-table" class="bg-white divide-y divide-gray-200"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const state = { logs: [], selectedDate: '', results: [], calYear: 0, calMonth: 0 };
+  const STATS_CACHE = new Map();
+  const STATS_DAY_CACHE = new Map();
+  const dom = { openCal: document.getElementById('open-stats-calendar'), refresh: document.getElementById('refresh-stats'), logCount: document.getElementById('log-count'), totalVisits: document.getElementById('total-visits'), realUsers: document.getElementById('real-users'), uniqueRealIps: document.getElementById('unique-real-ips'), table: document.getElementById('stats-table'), loading: document.getElementById('loading-modal'), calModal: document.getElementById('calendar-modal'), calTitle: document.getElementById('calendar-title'), calGrid: document.getElementById('calendar-grid'), prevMonth: document.getElementById('prev-month'), nextMonth: document.getElementById('next-month'), closeCal: document.getElementById('close-calendar'), calLoading: document.getElementById('calendar-loading'), calProgressBar: document.getElementById('cal-progress-bar'), calProgressText: document.getElementById('cal-progress-text'), statsProgressBar: document.getElementById('stats-progress-bar'), statsProgressText: document.getElementById('stats-progress-text') };
+  const REAL_BROWSER_KEYWORDS = ['Chrome','Safari','Firefox','Edge','Opera','Brave','Mobile Safari','Android Browser','Chrome for Android','Firefox for Android','Edge Mobile','Samsung Browser'];
+  const BOT_KEYWORDS = ['bot','crawler','spider','scraper','curl','wget','python','java','node','axios','request','httpclient','okhttp','go-http-client','php','ruby','perl','headlesschrome','phantomjs','puppeteer','playwright','selenium','lighthouse','pagespeed','uptimerobot','statuscake','monitor','postman','insomnia','bingbot','googlebot','yandexbot','baiduspider','sogou spider','360spider','youdaobot','toutiabot','facebookexternalhit'];
+  const VALID_REFERER_KEYWORDS = ['http','https','www.','.com','.cn','.net','.org','baidu.com','google.com','sogou.com','so.com','bing.com','weixin.qq.com','qq.com','weibo.com','zhihu.com'];
+  const HIGH_FREQ_THRESHOLD = 50;
+  const PER_MINUTE_THRESHOLD = 3;
+  function getDateStr(d=0){const x=new Date();x.setDate(x.getDate()+d);const y=x.getFullYear();const m=String(x.getMonth()+1).padStart(2,'0');const day=String(x.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
+  function pad(n){return String(n).padStart(2,'0')}
+  function daysInMonth(y,m){return new Date(y,m,0).getDate()}
+  function fetchWithTimeout(url, ms){const ctrl=new AbortController();const t=setTimeout(()=>{try{ctrl.abort()}catch(_){}} ,ms);return fetch(url,{method:'GET',mode:'cors',cache:'no-cache',signal:ctrl.signal}).finally(()=>clearTimeout(t))}
+  function parseUtcToBeijing(s){try{const parts=s.split(' ');const dt=parts[0];const tz=parts[1]||'+0000';const a=dt.split('/');const day=a[0];const monStr=a[1];const year=a[2].split(':')[0];const h=a[2].split(':')[1];const mi=a[2].split(':')[2];const se=a[2].split(':')[3];const mm={'Jan':'01','Feb':'02','Mar':'03','Apr':'04','May':'05','Jun':'06','Jul':'07','Aug':'08','Sep':'09','Oct':'10','Nov':'11','Dec':'12'}[monStr];if(!mm)throw new Error('m');const sign=tz[0]==='-'?-1:1;const th=parseInt(tz.slice(1,3),10)||0;const tm=parseInt(tz.slice(3,5),10)||0;const off=sign*(th*60+tm)*60*1000;const base=Date.parse(`${year}-${mm}-${day}T${h}:${mi}:${se}Z`);const utc=base-off;const d=new Date(utc);const y=d.getFullYear();const m=String(d.getMonth()+1).padStart(2,'0');const da=String(d.getDate()).padStart(2,'0');const hh=String(d.getHours()).padStart(2,'0');const mm2=String(d.getMinutes()).padStart(2,'0');const ss=String(d.getSeconds()).padStart(2,'0');return{date:`${y}-${m}-${da}`,time:`${hh}:${mm2}:${ss}`}}catch(e){return{date:'--',time:'--'}}}
+  function isRealUserAgent(ua){if(!ua)return false;const l=ua.toLowerCase();for(const k of BOT_KEYWORDS){if(l.includes(k.toLowerCase()))return false;}for(const k of REAL_BROWSER_KEYWORDS){if(ua.includes(k))return true;}return false}
+  function isRefererReasonable(ref){if(!ref||ref==='-')return false;for(const k of VALID_REFERER_KEYWORDS){if(ref.includes(k))return true;}return false}
+  function isSuspiciousUA(ua){if(!ua)return false;return ua.includes('Google-PageRenderer Google (+https://developers.google.com/+/web/snippet/)')}
+  function parseLogContent(content){const lines=content.trim().split('\n');const raw=[];const re=/(^\S+) \S+ \S+ \[([^\]]+)\] "GET \/ HTTP\/\d+\.\d+" 301 \d+ "([^"]*)" "([^"]*)"/i;lines.forEach(line=>{const m=line.match(re);if(m){const[,ip,t,ref,ua]=m;const d=parseUtcToBeijing(t);const rb=isRealUserAgent(ua);const rv=isRefererReasonable(ref);raw.push({ip,date:d.date,time:d.time,datetime:`${d.date} ${d.time}`,isoDate:d.date,referer:ref||'-',userAgent:ua||'-',isRealBrowser:rb,isRefererValid:rv,isSuspiciousUA:isSuspiciousUA(ua),path:'/'} )}});const dedup=Array.from(new Map(raw.map(x=>[`${x.ip}-${x.datetime.slice(0,16)}`,x])).values());const entries=dedup.reverse();const ipCount={};const minuteCount={};entries.forEach(e=>{ipCount[e.ip]=(ipCount[e.ip]||0)+1;const k=`${e.ip}-${e.datetime.slice(0,16)}`;minuteCount[k]=(minuteCount[k]||0)+1});const highfreqIps=new Set(Object.entries(ipCount).filter(([,c])=>c>HIGH_FREQ_THRESHOLD).map(([ip])=>ip));const scanMinuteKeys=new Set(Object.entries(minuteCount).filter(([,c])=>c>PER_MINUTE_THRESHOLD).map(([k])=>k));return entries.map(e=>{const k=`${e.ip}-${e.datetime.slice(0,16)}`;const isScan=highfreqIps.has(e.ip)||scanMinuteKeys.has(k);const base=e.isRealBrowser&&!isScan;const uaMobile=(e.userAgent||'').includes('Mobile');const isRealUser=!e.isSuspiciousUA && base && (e.isRefererValid||uaMobile);return{...e,isScan,isRealUser,isBot:!isRealUser}})}
+  function analyze(entries){const ipCount={};let realCount=0;let nonRealCount=0;entries.forEach(e=>{ipCount[e.ip]=(ipCount[e.ip]||0)+1;if(e.isRealUser){realCount++;}else{nonRealCount++;}});const highfreqIps=Object.entries(ipCount).filter(([,c])=>c>HIGH_FREQ_THRESHOLD).length;return{total:entries.length,realUserCount:realCount,nonRealCount:nonRealCount,highfreqIpCount:highfreqIps}}
+  const HOSTING_KEYWORDS=['DIGITALOCEAN','Digitalocean','DigitalOcean','AMAZON','AMAZON-02','Amazon.com','AWS','EC2','GOOGLE-CLOUD-PLATFORM','Google Cloud','Google LLC','MICROSOFT','Azure','HURRICANE ELECTRIC','Hurricane Electric','HETZNER','Hetzner','CONTABO','Contabo','OVH','OVHcloud','LINODE','Linode','VULTR','Vultr','AKAMAI','Akamai','Leaseweb','Scaleway','Tencent','Alibaba','Aliyun','Scloud'];
+  const SUSPECT_KEYWORDS=['ZENLAYER','Zenlayer','ONYPHE','ONYPHE SAS','Galeon','Alpha Strike','Detai Prosperous','Feo Prest','Alpha Strike Labs','Scloud Pte Ltd','PacketHub','Packethub','AROSSCLOUD','EZECOM'];
+  const FORCE_BOT_KEYWORDS=['DIGITALOCEAN-ASN','GOOGLE-CLOUD-PLATFORM','AMAZON-02','Scloud Pte Ltd','Google LLC','Amazon.com, Inc.','Hurricane Electric LLC','Shenzhen Tencent Computer Systems Company Limited','Contabo GmbH'];
+  const USER_RULES=new Set();
+  async function loadUserRules(){try{const r=await fetch('/api/isp-rules',{method:'GET',mode:'cors',cache:'no-cache'});if(!r.ok)return;const d=await r.json();(Array.isArray(d.rules)?d.rules:[]).forEach(x=>USER_RULES.add(String(x||'')));}catch(e){}}
+  async function fetchIsp(ip){try{const r=await fetch('/api/isp?ip='+encodeURIComponent(ip),{method:'GET',mode:'cors',cache:'no-cache'});if(!r.ok)return '';const d=await r.json();return d.isp||'公共网络'}catch(e){return '公共网络'}}
+  async function detectHostingForIps(ips){const map=new Map();const arr=Array.from(ips);let i=0,lim=8;while(i<arr.length){const batch=arr.slice(i,i+lim).map(async ip=>{const name=await fetchIsp(ip);const up=String(name||'').toUpperCase();const isHosting=HOSTING_KEYWORDS.some(k=>up.includes(k.toUpperCase()));const isSuspicious=SUSPECT_KEYWORDS.some(k=>up.includes(k.toUpperCase()));const isForceBot=FORCE_BOT_KEYWORDS.some(k=>up.includes(k.toUpperCase()))||Array.from(USER_RULES).some(k=>up.includes(String(k||'').toUpperCase()));map.set(ip,{isHosting,isSuspicious,isForceBot,ispName:name||''});});await Promise.all(batch);i+=lim}return map}
+  async function loadLogsList(){const res=await fetch('/api/logs',{method:'GET',mode:'cors',cache:'no-cache'});const data=await res.json();state.logs=Array.isArray(data.logs)?data.logs:[];dom.logCount.textContent=state.logs.length}
+  function updateStatsProgress(cur,total){const pct=total>0?Math.round(cur*100/total):0;dom.statsProgressBar.style.width=pct+'%';dom.statsProgressText.textContent=`${cur} / ${total} (${pct}%)`}
+  async function loadStatsHosted(){try{dom.loading.classList.remove('hidden');updateStatsProgress(0,state.logs.length);state.results=[];dom.table.innerHTML='';let total=0,real=0,uniq=0;const frag=document.createDocumentFragment();const appendBatch=(rows)=>{if(!rows||!rows.length)return;for(const row of rows){if(!row)continue;total+=row.a.total;real+=row.a.realUserCount;uniq+=row.a.uniqueRealIps;const tr=document.createElement('tr');const base=`/click.html?file=${encodeURIComponent(row.f.id)}&date=${encodeURIComponent(state.selectedDate)}`;const linkAll=`${base}&type=all`;const linkReal=`${base}&type=real`;tr.innerHTML=`<td class=\"px-6 py-3 text-sm text-gray-800\">${row.f.label}</td><td class=\"px-6 py-3 text-sm text-gray-600\"><a href=\"${linkAll}\" class=\"text-primary hover:underline\">${row.a.total}</a></td><td class=\"px-6 py-3 text-sm text-gray-600\"><a href=\"${linkReal}\" class=\"text-success hover:underline\">${row.a.realUserCount}</a></td><td class=\"px-6 py-3 text-sm text-gray-600\"><a href=\"${linkReal}\" class=\"text-success hover:underline\">${row.a.uniqueRealIps}</a></td><td class=\"px-6 py-3 text-sm text-gray-600\">${row.a.highfreqIpCount}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${row.last}</td>`;frag.appendChild(tr)}if(typeof requestAnimationFrame==='function'){requestAnimationFrame(()=>{dom.table.appendChild(frag);dom.totalVisits.textContent=total;dom.realUsers.textContent=real;dom.uniqueRealIps.textContent=uniq;});}else{dom.table.appendChild(frag);dom.totalVisits.textContent=total;dom.realUsers.textContent=real;dom.uniqueRealIps.textContent=uniq;}};await runWithConcurrency(state.logs,async(f)=>{const r=await fetch(`/api/log?timestamp=${Date.now()}&file=${encodeURIComponent(f.id)}`,{method:'GET',mode:'cors',cache:'no-cache'});if(!r.ok)return null;const data=await r.json();const key=`${f.id}:${data.hash}`;let parsed=STATS_CACHE.get(key);if(!parsed){parsed=parseLogContent(data.content);STATS_CACHE.set(key,parsed);}let entries=parsed.filter(e=>e.isoDate===state.selectedDate);const ips=new Set(entries.map(e=>e.ip));try{const hostingMap=await detectHostingForIps(ips);entries=entries.map(e=>{const info=hostingMap.get(e.ip)||{isHosting:false,isSuspicious:false,isForceBot:false};const isHosting=info.isHosting;const isSuspicious=info.isSuspicious;const isForceBot=info.isForceBot;const isConsumer=!isHosting&&!isSuspicious;const base=e.isRealBrowser&&!e.isScan;const uaMobile=(e.userAgent||'').includes('Mobile');const isReal=isForceBot?false:(isConsumer?base:(base&&(e.isRefererValid||uaMobile)));return{...e,isHosting:isHosting||isSuspicious,isRealUser:isReal,isBot:isForceBot||!isReal}})}catch(_){ }const a=analyze(entries);const last=entries[0]?entries[0].datetime:'--';return{f,a,last}},2,updateStatsProgress,appendBatch);dom.loading.classList.add('hidden');}catch(e){dom.loading.classList.add('hidden');}}
+  async function runWithConcurrency(items, handler, limit, onProgress, onBatch){const total=items.length;let idx=0,done=0;const results=[];while(idx<items.length){const batch=items.slice(idx,idx+limit).map(async(it)=>{const r=await handler(it);done++;onProgress&&onProgress(done,total);return r});idx+=limit;const part=await Promise.all(batch);results.push(...part);onBatch&&onBatch(part)}return results}
+  async function loadStats(){try{dom.loading.classList.remove('hidden');updateStatsProgress(0,state.logs.length);state.results=[];dom.table.innerHTML='';let total=0,real=0,nonReal=0;const frag=document.createDocumentFragment();const appendBatch=(rows)=>{if(!rows||!rows.length)return;for(const row of rows){if(!row)continue;total+=row.a.total;real+=row.a.realUserCount;nonReal+=row.a.nonRealCount;const tr=document.createElement('tr');const base=`/click.html?file=${encodeURIComponent(row.f.id)}&date=${encodeURIComponent(state.selectedDate)}`;const linkAll=`${base}&type=all`;const linkReal=`${base}&type=real`;tr.innerHTML=`<td class=\"px-6 py-3 text-sm text-gray-800\">${row.f.label}</td><td class=\"px-6 py-3 text-sm text-gray-600\"><a href=\"${linkAll}\" class=\"text-primary hover:underline\">${row.a.total}</a></td><td class=\"px-6 py-3 text-sm text-gray-600\"><a href=\"${linkReal}\" class=\"text-success hover:underline\">${row.a.realUserCount}</a></td><td class=\"px-6 py-3 text-sm text-gray-600\">${row.a.nonRealCount}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${row.a.highfreqIpCount}</td><td class=\"px-6 py-3 text-sm text-gray-600\">${row.last}</td>`;frag.appendChild(tr)}if(typeof requestAnimationFrame==='function'){requestAnimationFrame(()=>{dom.table.appendChild(frag);dom.totalVisits.textContent=total;dom.realUsers.textContent=real;dom.uniqueRealIps.textContent=nonReal;});}else{dom.table.appendChild(frag);dom.totalVisits.textContent=total;dom.realUsers.textContent=real;dom.uniqueRealIps.textContent=nonReal;}};await runWithConcurrency(state.logs,async(f)=>{try{const url=`/api/log?timestamp=${Date.now()}&file=${encodeURIComponent(f.id)}`;const r=await fetchWithTimeout(url,4000).catch(()=>null);if(!r||!r.ok)return null;const data=await r.json();const key=`${f.id}:${data.hash}`;let parsed=STATS_CACHE.get(key);if(!parsed){parsed=parseLogContent(data.content);STATS_CACHE.set(key,parsed);}const entries=parsed.filter(e=>e.isoDate===state.selectedDate);const a=analyze(entries);const last=entries.length?entries[0].datetime:'-- --:--:--';return{f,a,last}}catch(_){return null}},4,updateStatsProgress,appendBatch)}catch(e){}finally{dom.loading.classList.add('hidden')}}
+  function updateCalProgress(cur,total){try{const pct=total>0?Math.round(cur*100/total):0;dom.calProgressBar.style.width=pct+'%';dom.calProgressText.textContent=`${cur} / ${total} (${pct}%)`;}catch(e){}}
+  async function buildMonthTotals(y,m,onProgress){
+    const ym=`${y}-${pad(m)}`;const totals={};let processed=0;
+    const handler=async(f)=>{
+      try{
+        const ctrl=new AbortController();
+        const t=setTimeout(()=>ctrl.abort(),4000);
+        const r=await fetch(`/api/log?timestamp=${Date.now()}&file=${encodeURIComponent(f.id)}`,{method:'GET',mode:'cors',cache:'no-cache',signal:ctrl.signal});
+        clearTimeout(t);
+        if(!r.ok){processed++;onProgress&&onProgress(processed,state.logs.length);return;}
+        const data=await r.json();
+        const key=`${f.id}:${data.hash}`;
+        const cacheKey=`${key}:${ym}`;
+        let dayMap=STATS_DAY_CACHE.get(cacheKey);
+        if(!dayMap){
+          let entries=STATS_CACHE.get(key);
+          if(!entries){entries=parseLogContent(data.content);STATS_CACHE.set(key,entries);} 
+          dayMap={};
+          entries.forEach(e=>{if(e.isoDate.startsWith(ym)){dayMap[e.isoDate]=(dayMap[e.isoDate]||0)+1}});
+          STATS_DAY_CACHE.set(cacheKey,dayMap);
+        }
+        Object.keys(dayMap).forEach(d=>{totals[d]=(totals[d]||0)+dayMap[d]});
+      }catch(_){ }
+      processed++;onProgress&&onProgress(processed,state.logs.length)
+    };
+    await runWithConcurrency(state.logs,handler,4,onProgress);
+    return totals
+  }
+  function renderCalendar(y,m,totals){dom.calTitle.textContent=`${y}年${m}月`;dom.calGrid.innerHTML='';const first=new Date(y,m-1,1).getDay();for(let i=0;i<first;i++){const d=document.createElement('div');d.className='h-16';dom.calGrid.appendChild(d)}const days=daysInMonth(y,m);for(let d=1;d<=days;d++){const date=`${y}-${pad(m)}-${pad(d)}`;const cell=document.createElement('button');cell.className='h-16 border border-gray-200 rounded flex flex-col items-center justify-center hover:bg-gray-50';cell.innerHTML=`<div class=\"text-gray-700\">${d}</div><div class=\"text-primary text-sm\">${totals[date]||0}</div>`;cell.addEventListener('click',()=>{state.selectedDate=date;dom.calModal.classList.add('hidden');loadStats()});dom.calGrid.appendChild(cell)}}
+  function init(){const today=getDateStr();state.selectedDate=today;const t=new Date();state.calYear=t.getFullYear();state.calMonth=t.getMonth()+1;dom.refresh.addEventListener('click',()=>loadStats());dom.openCal.addEventListener('click',async()=>{try{dom.calLoading.classList.remove('hidden');updateCalProgress(0,state.logs.length);const totals=await buildMonthTotals(state.calYear,state.calMonth,updateCalProgress);dom.calLoading.classList.add('hidden');dom.calModal.classList.remove('hidden');renderCalendar(state.calYear,state.calMonth,totals)}catch(_){dom.calLoading.classList.add('hidden')}});dom.prevMonth.addEventListener('click',async()=>{try{dom.calLoading.classList.remove('hidden');updateCalProgress(0,state.logs.length);if(state.calMonth===1){state.calYear--;state.calMonth=12}else state.calMonth--;const totals=await buildMonthTotals(state.calYear,state.calMonth,updateCalProgress);dom.calLoading.classList.add('hidden');renderCalendar(state.calYear,state.calMonth,totals)}catch(_){dom.calLoading.classList.add('hidden')}});dom.nextMonth.addEventListener('click',async()=>{try{dom.calLoading.classList.remove('hidden');updateCalProgress(0,state.logs.length);if(state.calMonth===12){state.calYear++;state.calMonth=1}else state.calMonth++;const totals=await buildMonthTotals(state.calYear,state.calMonth,updateCalProgress);dom.calLoading.classList.add('hidden');renderCalendar(state.calYear,state.calMonth,totals)}catch(_){dom.calLoading.classList.add('hidden')}});dom.closeCal.addEventListener('click',()=>dom.calModal.classList.add('hidden'))}
+  window.addEventListener('DOMContentLoaded',async()=>{init();await loadLogsList();await loadUserRules();await loadStats()})
+  </script>
+</body>
+</html>
